@@ -70,7 +70,9 @@ that was never pushed says so rather than guessing. Check for Updates runs the s
   upstream syncs merge cleanly.
 - **Runs on macOS 15 (Sequoia).** The deployment target is 15.0; building still needs Xcode 26.
   Liquid Glass goes through `glassSurface(_:in:)` and `GlassSurfaceGroup`, which draw a material
-  on Sequoia, and `GlassEffectView` falls back to `NSVisualEffectView`. `isolated deinit` needs
+  on Sequoia, and `GlassEffectView` falls back to `NSVisualEffectView`. A material casts no shadow,
+  so the compact bar refreshes the window's every frame while its buttons bead out; a shadow
+  cached from the closed bar would merge them back into it. `isolated deinit` needs
   the macOS 26 runtime, so each `deinit` runs `MainActor.assumeIsolated` instead: these objects
   are released on the main thread, and one released elsewhere traps. The root power-mode helper
   listens through `xpc_connection` with a peer code-signing requirement, as Sequoia's `XPCListener`

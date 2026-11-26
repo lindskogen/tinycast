@@ -184,15 +184,29 @@ struct CompactBar: View {
     private func followVisibility() async {
         guard !palette.isVisible else {
             isRevealed = true
-            guard Theme.glassCastsShadow else { return }
-            let reveal = BarMotion.revealDelay + BarMotion.stagger * Double(commands.count) + BarMotion.settle
-            try? await Task.sleep(for: .seconds(Motion.duration(reveal)))
-            guard !Task.isCancelled else { return }
-            onSettled()
+            await refreshWindowShadow()
             return
         }
         try? await Task.sleep(for: .seconds(Motion.duration(BarMotion.parkAfterHide)))
         guard !Task.isCancelled else { return }
         withTransaction(\.disablesAnimations, true) { isRevealed = false }
+    }
+
+    private func refreshWindowShadow() async {
+        let reveal = BarMotion.revealDelay + BarMotion.stagger * Double(commands.count) + BarMotion.settle
+        if #available(macOS 26, *) {
+            guard Theme.glassCastsShadow else { return }
+            try? await Task.sleep(for: .seconds(Motion.duration(reveal)))
+            guard !Task.isCancelled else { return }
+            onSettled()
+        } else {
+            // Sequoia's material casts none, so the window's must follow the bar while it beads out.
+            let end = ContinuousClock.now + .seconds(Motion.duration(reveal))
+            repeat {
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled else { return }
+                onSettled()
+            } while ContinuousClock.now < end
+        }
     }
 }
