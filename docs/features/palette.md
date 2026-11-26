@@ -29,8 +29,10 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
   the panel does not activate, so a global switch would land on whichever app is still frontmost.
 - **A summon writes nothing the palette's body observes before its first frame.** Ordering the
   panel in waits for Core Animation's commit, so any SwiftUI update queued ahead of it delays the
-  panel. `show()` only places the panel and makes it key; `settleShow` writes `isVisible`,
-  `pasteTarget` and the refocus after the frame, through `afterFirstFrame`. `RootPaletteView` reads
+  panel. `show()` places the panel, orders it in and commits that frame with
+  `CATransaction.flush()` before anything else, then makes it key and records `previousApp`;
+  `settleShow` writes `isVisible`, `pasteTarget` and the refocus after the frame, through
+  `afterFirstFrame`. `RootPaletteView` reads
   neither `isVisible` nor `focusToken` in its body (`PaletteSummonObserver` does, behind it), nor
   `@Environment(\.openURL)`, which SwiftUI rebuilds whenever the panel's key state changes. An
   unchanged value is never written back: Observation notifies on every write. `SummonTrace` measures
@@ -44,11 +46,13 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
                                           PaletteCoordinator.togglePalette()
                                                               ↓
                                           PaletteWindowController.show()
+                                            · resolves the screen anchor once per summon
+                                            · moves the panel prerendered on hide, orders it front
+                                              and commits that frame before anything else
+                                            · captures the input source to restore, once per summon
+                                            · makes the panel key
                                             · records previousApp (the paste / focus target)
                                             · resolves PasteTarget once per summon
-                                            · resolves the screen anchor once per summon
-                                            · captures the input source to restore, once per summon
-                                            · moves the panel prerendered on hide, orders it front
                                             · after the first frame, settleShow: isVisible,
                                               pasteTarget, the refocus, calendar and clipboard
                                                               ↓

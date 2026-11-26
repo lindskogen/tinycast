@@ -66,33 +66,37 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         Signposts.interval("PaletteWindowController.show") {
             isPoppedToRoot = false
             summonGeneration &+= 1
-            // Summoned over one of our own windows: there is no external paste or focus target.
-            let frontmost = FrontmostApp.current
-            let ownPID = NSRunningApplication.current.processIdentifier
-            previousApp = frontmost?.processIdentifier == ownPID ? nil : frontmost
-            // Recorded even when another app is frontmost: our panels take key without activating.
-            let key = NSApp.keyWindow
-            // A mode switch re-shows the palette while it holds key; keep what it recorded then.
-            if key !== panel { previousOwnWindow = key }
             let panel = ensurePanel()
             // Undo a sink a modal left behind, unless one is still up.
-            if NSApp.modalWindow == nil { panel.level = .palette }
-            // Open disarmed: a pointer already over a row must not highlight it.
-            core.palette.disarmHoverHighlight(pointerAt: NSEvent.mouseLocation)
-            // A field that kept first responder takes keys already; refocusing it can wait a frame.
-            let refocusLater = panel.firstResponder is NSTextView
-            if !refocusLater { core.palette.focusToken = UUID() }
+            if NSApp.modalWindow == nil, panel.level != .palette { panel.level = .palette }
             // Re-resolve the anchor now, then hold it so resizes never move the window.
             anchor = nil
             // Size and place before ordering front, so a compact summon never flashes.
             positionPanel(panel, collapsed: core.paletteCoordinator.paletteIsCollapsed)
             // Flush first-mount layout off-screen, so the safe-area settle isn't visible.
             panel.contentView?.layoutSubtreeIfNeeded()
+            // Non-activating, so summoning never raises our own aux windows behind it.
+            panel.orderFrontRegardless()
+            // Ordering in waits for this commit; anything ahead of it holds the first frame back.
+            CATransaction.flush()
+            SummonTrace.mark(.committed)
+            // Recorded even when another app is frontmost: our panels take key without activating.
+            let key = NSApp.keyWindow
+            // A mode switch re-shows the palette while it holds key; keep what it recorded then.
+            if key !== panel { previousOwnWindow = key }
+            // Open disarmed: a pointer already over a row must not highlight it.
+            core.palette.disarmHoverHighlight(pointerAt: NSEvent.mouseLocation)
+            // A field that kept first responder takes keys already; refocusing it can wait a frame.
+            let refocusLater = panel.firstResponder is NSTextView
+            if !refocusLater { core.palette.focusToken = UUID() }
             core.inputSourceSwitcher.beginSession(
                 preferredInputSourceID: core.settings.autoSwitchInputSourceID)
-            // Non-activating, so summoning never raises our own aux windows behind it.
-            panel.makeKeyAndOrderFront(nil)
-            panel.orderFrontRegardless()
+            panel.makeKey()
+            // A non-activating panel taking key leaves the workspace's frontmost app where it was.
+            let frontmost = FrontmostApp.current(keyWindow: key)
+            let ownPID = NSRunningApplication.current.processIdentifier
+            // Summoned over one of our own windows: there is no external paste or focus target.
+            previousApp = frontmost?.processIdentifier == ownPID ? nil : frontmost
             // A never-activated login item can drop the first key request, so re-assert.
             DispatchQueue.main.async { [weak panel] in
                 guard let panel, panel.isVisible, !panel.isKeyWindow else { return }
@@ -551,7 +555,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         renderingOutset = collapsed ? Theme.Size.paletteGlassOutset : 0
         let frame = PalettePlacement.frame(
             at: anchor, size: CGSize(width: size.panelWidth, height: height), outset: renderingOutset)
-        // A summon usually finds the size its hidden panel was prerendered at; moving it is free.
+        // A summon usually finds the frame its hidden panel was prerendered at.
+        guard frame != panel.frame else { return }
         if frame.size == panel.frame.size {
             panel.setFrameOrigin(frame.origin)
         } else {

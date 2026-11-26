@@ -5,7 +5,7 @@ import os
 @MainActor
 enum SummonTrace {
     enum Milestone: String, CaseIterable {
-        case handled, shown, key, focused, idle, visible
+        case handled, committed, shown, key, focused, idle, visible
     }
 
     private static let signposter = OSSignposter(subsystem: "com.tinycast.perf", category: "Performance")

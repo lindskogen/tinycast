@@ -293,7 +293,8 @@ cue to delete it. See [migrations.md](migrations.md).
 
 `Platform/SummonTrace.swift` adds a `Palette.summon` interval on the same subsystem, from the hotkey's
 own event time to the palette being key, focused, drawn and on screen. Each summon also logs one
-debug line of milestones in milliseconds (`handled`, `shown`, `key`, `focused`, `idle`, `visible`):
+debug line of milestones in milliseconds (`handled`, `committed`, `shown`, `key`, `focused`, `idle`,
+`visible`):
 `/usr/bin/log stream --level debug --predicate 'subsystem == "com.tinycast.perf" AND category ==
 "Summon"'`. Keys typed after `focused` are never lost; they land once the main thread is `idle`.
 
