@@ -81,6 +81,12 @@ that was never pushed says so rather than guessing. Check for Updates runs the s
   field is now focused about 2 ms after the hotkey instead of about 4, and drawn by about 11 ms
   instead of 17. `StatusItemController` (`Windows/MenuBar/`) draws the label in AppKit and keeps each
   menu in SwiftUI through `NSHostingMenu`. Upstream changes to a label view need porting by hand.
+- **A summon never re-renders the palette's body.** `show()` only moves the panel, which is laid
+  out again on every hide, and makes it key; what SwiftUI observes about a summon is written after
+  the first frame. The body no longer reads `openURL`, which SwiftUI rebuilds whenever the panel
+  takes key, and the field stops rewriting `isComposing` on every keystroke. Per summon, SwiftUI's
+  main-thread time drops from about 6.5 ms to 4.4 ms, and the panel is drawn by about 9.6 ms. See
+  the summon invariant in [palette.md](docs/features/palette.md#invariants).
 - **No AI.** See [AI is left out](#ai-is-left-out).
 - **No iCloud Sync.** It needs a provisioning profile with the iCloud entitlement, which a
   self-signed build cannot carry. `SettingsTab.isBuilt` hides the pane and `AppSettings` reads the

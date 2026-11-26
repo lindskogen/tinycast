@@ -25,7 +25,6 @@ struct RootPaletteView: View {
     @Environment(ExtensionManager.self) private var extensions
     @Environment(AppSettings.self) private var settings
     @Environment(\.metrics) private var metrics
-    @Environment(\.openURL) private var openURL
     @FocusState private var searchFocused: Bool
     /// Kept apart from the search field's own focus. See docs/features/palette.md.
     @FocusState private var argumentFocused: String?
@@ -249,7 +248,7 @@ struct RootPaletteView: View {
                     systemImage: "clock.arrow.trianglehead.2.counterclockwise.rotate.90"
                 ) {
                     if let url = URL(string: "https://tinycast.dev/changelog/") {
-                        openURL(url)
+                        NSWorkspace.shared.open(url)
                     }
                 },
                 PopoverMenuItem(
@@ -439,20 +438,25 @@ struct RootPaletteView: View {
     @ViewBuilder
     private func stateObservers(_ content: some View) -> some View {
         modeObservers(emojiObservers(content))
-            // Every show bumps focusToken so the search field refocuses.
-            .onChange(of: vm.focusToken) {
-                resetCompactSelection()
-                searchFocused = !screen.hidesSearchField
-            }
-            .onChange(of: vm.isVisible) { resetCompactSelection() }
             .onChange(of: vm.isComposing) {
                 if vm.isComposing { resetCompactSelection() }
             }
             .onChange(of: compactCommands) {
                 compactSelection.reconcile(commands: compactCommands)
             }
-            // A preserved screen re-summons as it was left, so a menu must end with the palette.
-            .modifier(PaletteHideObserver { if menuOpen { closeMenus() } })
+            .background {
+                PaletteSummonObserver(
+                    onVisibilityChange: { visible in
+                        resetCompactSelection()
+                        // A preserved screen re-summons as it was left, so a menu ends with it.
+                        if !visible, menuOpen { closeMenus() }
+                    },
+                    // Every show bumps focusToken so the search field refocuses.
+                    onFocusRequest: {
+                        resetCompactSelection()
+                        searchFocused = !screen.hidesSearchField
+                    })
+            }
             .onChange(of: vm.query) {
                 SummonTrace.noteQuery(vm.query)
                 resetCompactSelection()
@@ -1661,15 +1665,16 @@ private enum OpenMenu: Equatable {
     case aiAttachments
 }
 
-/// Reads visibility in its own body, so a summon never re-renders the palette's.
-private struct PaletteHideObserver: ViewModifier {
+/// Reads what every summon writes in its own body, so a summon never re-renders the palette's.
+private struct PaletteSummonObserver: View {
     @Environment(PaletteState.self) private var vm
-    let onHide: () -> Void
+    let onVisibilityChange: (_ visible: Bool) -> Void
+    let onFocusRequest: () -> Void
 
-    func body(content: Content) -> some View {
-        content.onChange(of: vm.isVisible) { _, visible in
-            if !visible { onHide() }
-        }
+    var body: some View {
+        Color.clear
+            .onChange(of: vm.isVisible) { _, visible in onVisibilityChange(visible) }
+            .onChange(of: vm.focusToken) { onFocusRequest() }
     }
 }
 

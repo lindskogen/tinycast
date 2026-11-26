@@ -14,6 +14,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     private var queryWasPreserved = false
     /// Set by a pop to root while hidden and spent by the next show: that screen is already fresh.
     private(set) var isPoppedToRoot = false
+    /// Bumped by every show and hide, so a summon's deferred work never lands on a later one.
+    private var summonGeneration = 0
     /// Resolved once per show; the top edge is the one that must not drift.
     private var anchor: CGPoint?
     // The laid-out frame's inset, including during synchronous resize callbacks.
@@ -63,7 +65,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         defer { SummonTrace.mark(.shown) }
         Signposts.interval("PaletteWindowController.show") {
             isPoppedToRoot = false
-            core.palette.focusToken = UUID()
+            summonGeneration &+= 1
             // Summoned over one of our own windows: there is no external paste or focus target.
             let frontmost = FrontmostApp.current
             let ownPID = NSRunningApplication.current.processIdentifier
@@ -72,13 +74,14 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             let key = NSApp.keyWindow
             // A mode switch re-shows the palette while it holds key; keep what it recorded then.
             if key !== panel { previousOwnWindow = key }
-            // Once per summon, and from `previousApp`, so the label names the paste target.
-            core.palette.pasteTarget = PasteTarget(app: previousApp)
             let panel = ensurePanel()
             // Undo a sink a modal left behind, unless one is still up.
             if NSApp.modalWindow == nil { panel.level = .palette }
             // Open disarmed: a pointer already over a row must not highlight it.
             core.palette.disarmHoverHighlight(pointerAt: NSEvent.mouseLocation)
+            // A field that kept first responder takes keys already; refocusing it can wait a frame.
+            let refocusLater = panel.firstResponder is NSTextView
+            if !refocusLater { core.palette.focusToken = UUID() }
             // Re-resolve the anchor now, then hold it so resizes never move the window.
             anchor = nil
             // Size and place before ordering front, so a compact summon never flashes.
@@ -87,10 +90,6 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             panel.contentView?.layoutSubtreeIfNeeded()
             core.inputSourceSwitcher.beginSession(
                 preferredInputSourceID: core.settings.autoSwitchInputSourceID)
-            // Events go stale while the palette is closed, and the countdown only ticks while up.
-            core.calendarCoordinator.paletteDidShow()
-            core.palette.noteVisible(true)
-            core.clipboardStore.setTextSearchActive(true)
             // Non-activating, so summoning never raises our own aux windows behind it.
             panel.makeKeyAndOrderFront(nil)
             panel.orderFrontRegardless()
@@ -99,7 +98,38 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                 guard let panel, panel.isVisible, !panel.isKeyWindow else { return }
                 panel.makeKeyAndOrderFront(nil)
             }
+            let pasteTarget = PasteTarget(app: previousApp)
+            afterFirstFrame { [weak self] in
+                self?.settleShow(pasteTarget: pasteTarget, refocus: refocusLater)
+            }
         }
+    }
+
+    /// What SwiftUI observes about a summon; any of it before the first frame delays the panel.
+    private func settleShow(pasteTarget: PasteTarget?, refocus: Bool) {
+        if refocus { core.palette.focusToken = UUID() }
+        // Observation notifies on every write, so an unchanged target must not be written.
+        if core.palette.pasteTarget != pasteTarget { core.palette.pasteTarget = pasteTarget }
+        // Events go stale while the palette is closed, and the countdown only ticks while up.
+        core.calendarCoordinator.paletteDidShow()
+        core.palette.noteVisible(true)
+        core.clipboardStore.setTextSearchActive(true)
+    }
+
+    /// Runs `work` once the frame ordering the panel in is committed, unless it was hidden since.
+    func afterFirstFrame(_ work: @escaping @MainActor () -> Void) {
+        let generation = summonGeneration
+        // Ordering a window is fenced to Core Animation's commit, which runs in this phase.
+        let observer = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue, false, Int.max
+        ) { [weak self] observer, _ in
+            CFRunLoopObserverInvalidate(observer)
+            DispatchQueue.main.async {
+                guard let self, self.summonGeneration == generation, self.isVisible else { return }
+                work()
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     // Isolated so teardown may touch the main-actor monitor; the block is already weak.
@@ -157,6 +187,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     func hide(restoreFocus: Bool) {
+        summonGeneration &+= 1
         NotesPanel.refusesInheritedKey = previousOwnWindow?.isVisible != true
         panel?.orderOut(nil)
         NotesPanel.refusesInheritedKey = false
@@ -176,6 +207,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         FilePreviewThumbnail.purgePreviews()
         IconCache.purgeFitted()
         schedulePopToRoot()
+        DispatchQueue.main.async { [weak self] in self?.prerenderWhileHidden() }
         guard restoreFocus else { return }
         // Our own window first: it is still open, and activating another app would bury it.
         if let own = previousOwnWindow, own.isVisible {
@@ -209,6 +241,16 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         core.palette.popToLauncher()
         isPoppedToRoot = true
         queryWasPreserved = !core.palette.query.isEmpty
+        prerenderWhileHidden()
+    }
+
+    /// Sizes and lays out a hidden palette for its next summon, so the summon has nothing to draw.
+    private func prerenderWhileHidden() {
+        guard let panel, !panel.isVisible else { return }
+        positionPanel(panel, collapsed: core.paletteCoordinator.nextSummonIsCollapsed)
+        anchor = nil
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
     }
 
     /// Skip the Pop to Root Search delay, for a close that means to reset as well as hide.
@@ -509,7 +551,12 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         renderingOutset = collapsed ? Theme.Size.paletteGlassOutset : 0
         let frame = PalettePlacement.frame(
             at: anchor, size: CGSize(width: size.panelWidth, height: height), outset: renderingOutset)
-        panel.setFrame(frame, display: true)
+        // A summon usually finds the size its hidden panel was prerendered at; moving it is free.
+        if frame.size == panel.frame.size {
+            panel.setFrameOrigin(frame.origin)
+        } else {
+            panel.setFrame(frame, display: true)
+        }
     }
 
     /// The display to anchor to; never `NSScreen.main`, which follows the focused window.

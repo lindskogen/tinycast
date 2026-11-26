@@ -72,19 +72,25 @@ final class PalettePanel: NSPanel, AnimatedPanel {
     func trackComposition() {
         guard let editor = fieldEditor else {
             compositionObserver = nil
-            paletteState?.isComposing = false
+            noteComposing(false)
             return
         }
-        paletteState?.isComposing = editor.hasMarkedText()
+        noteComposing(editor.hasMarkedText())
         let center = NotificationCenter.default
         let token = center.addObserver(
             forName: NSTextView.didChangeSelectionNotification, object: editor, queue: .main
         ) { [weak self, weak editor] _ in
             MainActor.assumeIsolated {
-                self?.paletteState?.isComposing = editor?.hasMarkedText() ?? false
+                self?.noteComposing(editor?.hasMarkedText() ?? false)
             }
         }
         compositionObserver = NotificationToken(token, center: center)
+    }
+
+    /// Every summon and keystroke lands here; an unchanged write would re-render the whole palette.
+    private func noteComposing(_ composing: Bool) {
+        guard let paletteState, paletteState.isComposing != composing else { return }
+        paletteState.isComposing = composing
     }
 
     /// Keys driving an open menu; they reach `onKeyPress` even while editing is frozen.

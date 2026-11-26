@@ -94,7 +94,9 @@ final class PaletteCoordinator {
         }
         if let query { palette.query = query }
         // A restored empty field has nothing to keep open, so compact mode summons the bar again.
-        if !windowController.isVisible, queryIsBlank { palette.forceExpanded = false }
+        if !windowController.isVisible, queryIsBlank, palette.forceExpanded {
+            palette.forceExpanded = false
+        }
         // Before the show: `targetApp` must still name the app in front, and no row may pop in.
         onScreenOpening?(palette.mode)
         windowController.show()
@@ -103,8 +105,11 @@ final class PaletteCoordinator {
         if palette.mode == .switchWindows { windowSwitch.filter(palette.query) }
         // Re-scan on open so an app uninstalled since the last scan drops out of the launcher.
         if palette.mode == .launcher {
-            Task { await appIndex.refresh() }
-            onLauncherShown?()
+            windowController.afterFirstFrame { [weak self] in
+                guard let self else { return }
+                Task { await self.appIndex.refresh() }
+                onLauncherShown?()
+            }
         }
     }
 
@@ -139,6 +144,11 @@ final class PaletteCoordinator {
             && !palette.forceExpanded
             && palette.mode == .launcher
             && queryIsBlank
+    }
+
+    /// What a hidden palette's next launcher summon shows: a blank query always opens compact.
+    var nextSummonIsCollapsed: Bool {
+        settings.compactMode && palette.mode == .launcher && queryIsBlank
     }
 
     private var queryIsBlank: Bool {

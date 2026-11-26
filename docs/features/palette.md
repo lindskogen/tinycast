@@ -27,6 +27,14 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
   the captured source is restored on hide and on termination, but only when the palette is still on the
   source it applied, so a switch made since, by the user or another app, stands. Never applied globally:
   the panel does not activate, so a global switch would land on whichever app is still frontmost.
+- **A summon writes nothing the palette's body observes before its first frame.** Ordering the
+  panel in waits for Core Animation's commit, so any SwiftUI update queued ahead of it delays the
+  panel. `show()` only places the panel and makes it key; `settleShow` writes `isVisible`,
+  `pasteTarget` and the refocus after the frame, through `afterFirstFrame`. `RootPaletteView` reads
+  neither `isVisible` nor `focusToken` in its body (`PaletteSummonObserver` does, behind it), nor
+  `@Environment(\.openURL)`, which SwiftUI rebuilds whenever the panel's key state changes. An
+  unchanged value is never written back: Observation notifies on every write. `SummonTrace` measures
+  this; see [testing.md](../testing.md).
 
 ## Summoning
 
@@ -40,9 +48,11 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
                                             · resolves PasteTarget once per summon
                                             · resolves the screen anchor once per summon
                                             · captures the input source to restore, once per summon
-                                            · positions, lays out off-screen, orders front
+                                            · moves the panel prerendered on hide, orders it front
+                                            · after the first frame, settleShow: isVisible,
+                                              pasteTarget, the refocus, calendar and clipboard
                                                               ↓
-                                                    RootPaletteView.body
+                                                    PaletteSummonObserver
                                             · focuses the search field
                                                               ↓
                                             PalettePanel.makeFirstResponder
@@ -60,7 +70,9 @@ launch shows nothing, and the very first launch shows onboarding instead.
 
 `PaletteState` (mode / query / selection / `focusToken`) is the bridge between the panel and the app.
 Preparing a screen resets state and bumps `focusToken` (a UUID). `PaletteWindowController.show()`
-also bumps it before presenting the panel, so a preserved screen re-focuses its search field too.
+also bumps it, so a preserved screen re-focuses its search field too: before presenting the panel
+when the field lost first responder, and otherwise right after the first frame, with the rest of
+`settleShow`.
 Window activation does not request another search refocus after a shortcut's argument handoff.
 Closing a palette menu explicitly restores search focus after its panel returns key status.
 `prepare` is one of four motions over the screen; see [Navigation](#navigation).
