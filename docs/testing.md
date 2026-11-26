@@ -291,6 +291,12 @@ cue to delete it. See [migrations.md](migrations.md).
 `UninstallScanner.measure`, `Notes.search` and `FileIndexer.update`. Open the Time Profiler or
 `os_signpost` instrument in Instruments and filter to that subsystem; nothing needs recompiling.
 
+`Platform/SummonTrace.swift` adds a `Palette.summon` interval on the same subsystem, from the hotkey's
+own event time to the palette being key, focused, drawn and on screen. Each summon also logs one
+debug line of milestones in milliseconds (`handled`, `shown`, `key`, `focused`, `idle`, `visible`):
+`/usr/bin/log stream --level debug --predicate 'subsystem == "com.tinycast.perf" AND category ==
+"Summon"'`. Keys typed after `focused` are never lost; they land once the main thread is `idle`.
+
 None of the benchmarks below join the suite, so each is registered in `run-tests.sh` as `run index`
 instead: `--index` hands it editor flags without queueing it, and without that entry nothing in the
 file resolves. Keep the entry's source list matching the command beside it.

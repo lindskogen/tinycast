@@ -41,6 +41,6 @@ tick and replaced the ding, and neither replacement is used. Pause, resume and s
 cycle exists. **Pause or Resume Pomodoro** is always listed and starts a cycle when stopped, so one
 chord can drive the whole timer.
 
-The countdown is its own `MenuBarExtra`, inserted while a cycle exists and **Countdown in Menu Bar**
+The countdown is its own menu-bar item (a `StatusItemController`), inserted while a cycle exists and **Countdown in Menu Bar**
 is on, independent of Tinycast's item and the calendar's. It shows the minutes left rounded up, as
 Mater does, and re-renders only when that count changes. Dragging it out turns the switch off.

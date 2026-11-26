@@ -1,24 +1,16 @@
 import SwiftUI
 
-/// Reading the coordinator here scopes Observation to this label, not to every scene.
-struct PomodoroMenuBarLabel: View {
-    let appName: String
-
-    private var coordinator: PomodoroCoordinator { AppCore.shared.pomodoroCoordinator }
-
-    var body: some View {
-        if let timer = coordinator.timer, let minutes = coordinator.minutesLeft {
-            HStack(spacing: Theme.Spacing.xs) {
-                Image(systemName: symbol(for: timer)).accessibilityHidden(true)
-                Text("\(minutes)m")
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                "\(appName): \(PomodoroMenuBarMenu.status(of: timer, minutes: minutes))")
-        }
+@MainActor
+extension StatusItemLabel {
+    static func pomodoro(_ coordinator: PomodoroCoordinator, appName: String) -> StatusItemLabel? {
+        guard let timer = coordinator.timer, let minutes = coordinator.minutesLeft else { return nil }
+        let status = PomodoroMenuBarMenu.status(of: timer, minutes: minutes)
+        return StatusItemLabel(
+            glyph: .symbol(pomodoroSymbol(for: timer)), title: "\(minutes)m",
+            accessibility: "\(appName): \(status)")
     }
 
-    private func symbol(for timer: PomodoroTimer) -> String {
+    private static func pomodoroSymbol(for timer: PomodoroTimer) -> String {
         guard timer.isRunning else { return "pause.circle" }
         return timer.phase == .work ? "timer" : "cup.and.saucer"
     }

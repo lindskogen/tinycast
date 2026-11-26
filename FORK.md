@@ -76,6 +76,11 @@ that was never pushed says so rather than guessing. Check for Updates runs the s
   listens through `xpc_connection` with a peer code-signing requirement, as Sequoia's `XPCListener`
   cannot require one, so it and its client speak a plain XPC dictionary. Upstream code merged later
   will reach for macOS 26 APIs again; the build lists every one that needs an `#available` check.
+- **Menu-bar items are `NSStatusItem`s, not `MenuBarExtra` scenes.** SwiftUI re-rendered every
+  such scene whenever a window took key, so each palette summon paid for it: in a Release build the
+  field is now focused about 2 ms after the hotkey instead of about 4, and drawn by about 11 ms
+  instead of 17. `StatusItemController` (`Windows/MenuBar/`) draws the label in AppKit and keeps each
+  menu in SwiftUI through `NSHostingMenu`. Upstream changes to a label view need porting by hand.
 - **No AI.** See [AI is left out](#ai-is-left-out).
 - **No iCloud Sync.** It needs a provisioning profile with the iCloud entitlement, which a
   self-signed build cannot carry. `SettingsTab.isBuilt` hides the pane and `AppSettings` reads the

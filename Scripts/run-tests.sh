@@ -309,7 +309,7 @@ run PaletteMenuClickTests  Tinycast/Platform/Appearance.swift \
                            Tinycast/DesignSystem/Interaction/KeyboardFocus.swift \
                            Tinycast/DesignSystem/Interaction/Motion.swift \
                            Tinycast/DesignSystem/Interaction/AnimatedPanel.swift \
-                           Tinycast/Palette/PalettePanel.swift \
+                           Tinycast/Palette/PalettePanel.swift Tinycast/Platform/SummonTrace.swift \
                            Tinycast/DesignSystem/IconTint.swift
 run FormInputTests         Tinycast/Platform/Appearance.swift \
                            Tinycast/DesignSystem/Theme.swift Tinycast/DesignSystem/GlassSurface.swift \

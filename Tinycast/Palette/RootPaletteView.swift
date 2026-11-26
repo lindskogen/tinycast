@@ -454,6 +454,7 @@ struct RootPaletteView: View {
             // A preserved screen re-summons as it was left, so a menu must end with the palette.
             .modifier(PaletteHideObserver { if menuOpen { closeMenus() } })
             .onChange(of: vm.query) {
+                SummonTrace.noteQuery(vm.query)
                 resetCompactSelection()
                 if vm.collapseQueryLineBreaks() { return }
                 land(restoringSelection: true)

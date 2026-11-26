@@ -64,6 +64,7 @@ final class PalettePanel: NSPanel, AnimatedPanel {
         fieldEditor?.insertionPointColor = Self.caretColor
         trackComposition()
         if let context = fieldEditorContext { onFieldEditorFocused?(context) }
+        if isKeyWindow, fieldEditor != nil { SummonTrace.mark(.focused) }
         return true
     }
 

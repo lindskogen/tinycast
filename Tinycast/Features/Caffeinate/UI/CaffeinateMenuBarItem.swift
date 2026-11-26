@@ -1,14 +1,12 @@
 import SwiftUI
 
-/// Reading the coordinator here scopes Observation to this label, not to every scene.
-struct CaffeinateMenuBarLabel: View {
-    let appName: String
-
-    private var coordinator: CaffeinateCoordinator { AppCore.shared.caffeinateCoordinator }
-
-    var body: some View {
-        Image(systemName: "cup.and.heat.waves.fill")
-            .accessibilityLabel("\(appName): \(coordinator.status ?? "Caffeinated")")
+@MainActor
+extension StatusItemLabel {
+    static func caffeinate(_ coordinator: CaffeinateCoordinator, appName: String) -> StatusItemLabel {
+        let status = coordinator.status ?? "Caffeinated"
+        return StatusItemLabel(
+            glyph: .symbol("cup.and.heat.waves.fill"),
+            accessibility: "\(appName): \(status)")
     }
 }
 

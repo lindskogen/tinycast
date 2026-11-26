@@ -59,6 +59,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        SummonTrace.begin()
+        defer { SummonTrace.mark(.shown) }
         Signposts.interval("PaletteWindowController.show") {
             isPoppedToRoot = false
             core.palette.focusToken = UUID()
@@ -250,6 +252,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        SummonTrace.mark(.key)
+        if panel?.firstResponder is NSTextView { SummonTrace.mark(.focused) }
         commandEscapeTap.enable()
         panel?.level = .palette
         DispatchQueue.main.async { [weak self] in
@@ -264,6 +268,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                 panel?.selectAllFieldEditorText()
             }
         }
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        if panel?.occlusionState.contains(.visible) == true { SummonTrace.mark(.visible) }
     }
 
     /// A drag re-anchors the session, so the next resize grows from where the user left it.

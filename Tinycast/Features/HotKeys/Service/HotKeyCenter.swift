@@ -18,6 +18,7 @@ private func hotKeyCarbonEventHandler(
     guard error == noErr else { return error }
     let center = Unmanaged<HotKeyCenter>.fromOpaque(userData).takeUnretainedValue()
     let kind = GetEventKind(event)
+    if kind == kEventHotKeyPressed { SummonTrace.noteHotKey(at: GetEventTime(event)) }
     let flagsRaw = CopyEventCGEvent(event)?.takeRetainedValue().flags.rawValue ?? 0
     return center.handle(hotKeyID, kind: kind, flagsRaw: flagsRaw)
 }

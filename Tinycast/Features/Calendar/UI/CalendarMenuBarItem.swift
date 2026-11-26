@@ -1,45 +1,29 @@
 import SwiftUI
 
-/// Reading the coordinator here scopes Observation to the calendar label rather than either scene.
-struct CalendarMenuBarLabel: View {
-    let appName: String
-
-    private var display: CalendarMenuBarDisplay { AppCore.shared.settings.calendarMenuBarDisplay }
-    private var meeting: MeetingEvent? { AppCore.shared.calendarCoordinator.menuBarEvent }
-
-    var body: some View {
-        switch (display, meeting) {
+@MainActor
+extension StatusItemLabel {
+    static func calendar(_ core: AppCore, appName: String) -> StatusItemLabel? {
+        let coordinator = core.calendarCoordinator
+        switch (core.settings.calendarMenuBarDisplay, coordinator.menuBarEvent) {
         case (.disabled, _):
-            EmptyView()
+            return nil
         case (.meetingIcon, let meeting?):
-            icon(meeting.link?.provider.sfSymbol ?? "calendar", describing: meeting.title)
+            let symbol = meeting.link?.provider.sfSymbol ?? "calendar"
+            return StatusItemLabel(glyph: .symbol(symbol), accessibility: "\(appName): \(meeting.title)")
         case (.meetingTitle, let meeting?):
-            HStack(spacing: Theme.Spacing.xs) {
-                if let color = meeting.calendarColor {
-                    Image(nsImage: color.menuBarDot).accessibilityHidden(true)
-                }
-                title(summary(for: meeting))
-            }
-        case (.meetingTitle, nil)
-        where !AppCore.shared.calendarCoordinator.hasUpcomingMenuBarEvent:
-            title(String(localized: "No upcoming events"))
+            let countdown = UpcomingWindow.menuBarCountdown(
+                for: meeting, now: core.meetingClock.now, locale: .current)
+            let text = "\(MenuBarSummary.title(meeting.title)) • \(countdown)"
+            return StatusItemLabel(
+                glyph: meeting.calendarColor.map { .dot($0.nsColor) }, title: text,
+                accessibility: "\(appName): \(text)")
+        case (.meetingTitle, nil) where !coordinator.hasUpcomingMenuBarEvent:
+            let text = String(localized: "No upcoming events")
+            return StatusItemLabel(title: text, accessibility: "\(appName): \(text)")
         case (_, nil):
-            icon("calendar", describing: String(localized: "no current meeting"))
+            let description = String(localized: "no current meeting")
+            return StatusItemLabel(glyph: .symbol("calendar"), accessibility: "\(appName): \(description)")
         }
-    }
-
-    private func icon(_ symbol: String, describing description: String) -> some View {
-        Image(systemName: symbol).accessibilityLabel(Text(verbatim: "\(appName): \(description)"))
-    }
-
-    private func title(_ text: String) -> some View {
-        Text(text).accessibilityLabel(Text(verbatim: "\(appName): \(text)"))
-    }
-
-    private func summary(for meeting: MeetingEvent) -> String {
-        let countdown = UpcomingWindow.menuBarCountdown(
-            for: meeting, now: AppCore.shared.meetingClock.now, locale: .current)
-        return "\(MenuBarSummary.title(meeting.title)) • \(countdown)"
     }
 }
 
@@ -117,19 +101,8 @@ private struct CalendarSymbol: View {
     }
 }
 
-/// Neither image is a template, so the status bar and its menu keep the colour rather than ink it.
+/// Not a template, so the menu keeps the colour rather than ink it.
 extension MeetingEvent.CalendarColor {
-    fileprivate var menuBarDot: NSImage {
-        let size = NSSize(width: Theme.Size.colorDot, height: Theme.Size.colorDot)
-        let image = NSImage(size: size, flipped: false) { rect in
-            nsColor.setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            return true
-        }
-        image.isTemplate = false
-        return image
-    }
-
     fileprivate func menuSymbol(_ name: String) -> NSImage? {
         let configuration = NSImage.SymbolConfiguration(
             pointSize: NSFont.menuFont(ofSize: 0).pointSize, weight: .regular

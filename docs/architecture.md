@@ -130,10 +130,14 @@ store starts the helper on demand and reaps it after the selected idle delay or 
 
 ## Entry points and windows
 
-`TinycastLaunch` (`@main`) pins the interface language, then runs `TinycastApp`, which declares
-only two `MenuBarExtra` scenes: Tinycast's own item and the
-calendar's, each inserted by one preference and independent of the other; everything else visible is
-driven imperatively from AppKit. Extension menu extras are dynamic `NSStatusItem`s owned entirely by
+`TinycastLaunch` (`@main`) pins the interface language, then runs `TinycastApp`, whose one scene is an
+empty `Settings` that only carries the app's commands; everything visible is driven imperatively from
+AppKit. The built-in menu-bar items (Tinycast's own, the calendar's, Pomodoro's, Timers' and
+Caffeinate's) are `StatusItemController`s (`Windows/MenuBar/`) that `AppCore.start()` builds, each
+inserted by its own rule and independent of the others. They are not `MenuBarExtra` scenes: SwiftUI
+re-renders every such scene whenever a window takes key, which cost each palette summon several
+milliseconds. A label is AppKit, re-applied through Observation; a menu stays SwiftUI in an
+`NSHostingMenu`. Extension menu extras are dynamic `NSStatusItem`s owned entirely by
 `Features/Extensions/`, through `ExtensionManager`, with no scene or lifecycle wiring in the core.
 
 - **Command palette**: a borderless floating `NSPanel` (`Palette/PalettePanel.swift`) hosting SwiftUI
