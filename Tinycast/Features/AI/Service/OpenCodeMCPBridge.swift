@@ -25,7 +25,7 @@ final class OpenCodeMCPBridge {
         self.failure = failure
     }
 
-    isolated deinit { task?.cancel() }
+    deinit { MainActor.assumeIsolated { task?.cancel() } }
 
     func start() async throws -> String {
         let listener = try NetworkListener(

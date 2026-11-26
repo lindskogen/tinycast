@@ -55,10 +55,12 @@ final class NotesStore {
         notesDirectory = repository.notesDirectory
     }
 
-    isolated deinit {
-        saveDebounce?.cancel()
-        searchTask?.cancel()
-        searchWorker?.cancel()
+    deinit {
+        MainActor.assumeIsolated {
+            saveDebounce?.cancel()
+            searchTask?.cancel()
+            searchWorker?.cancel()
+        }
     }
 
     func start() async -> Bool {

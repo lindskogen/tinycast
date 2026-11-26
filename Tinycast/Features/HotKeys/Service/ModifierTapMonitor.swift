@@ -68,8 +68,10 @@ final class ModifierTapMonitor: HealthCheckable {
     @ObservationIgnored weak var healthTicker: HealthTicker?
 
     // The tap holds an unretained `self`, so it must not outlive it.
-    isolated deinit {
-        tearDownTap()
+    deinit {
+        MainActor.assumeIsolated {
+            tearDownTap()
+        }
     }
 
     func start() {

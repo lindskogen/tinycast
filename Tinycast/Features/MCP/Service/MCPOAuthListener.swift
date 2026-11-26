@@ -10,7 +10,7 @@ final class MCPOAuthListener {
     private var result: Result<String, Error>?
     private var accepted = false
 
-    isolated deinit { task?.cancel() }
+    deinit { MainActor.assumeIsolated { task?.cancel() } }
 
     func start(
         state: String, issuer: String, requiresIssuer: Bool, timeout: Duration = .seconds(300)

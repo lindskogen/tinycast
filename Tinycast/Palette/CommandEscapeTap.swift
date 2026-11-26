@@ -29,8 +29,10 @@ final class CommandEscapeTap {
         self.onChord = onChord
     }
 
-    isolated deinit {
-        session?.stop()
+    deinit {
+        MainActor.assumeIsolated {
+            session?.stop()
+        }
     }
 
     nonisolated static func isChord(keyCode: Int64, flags: CGEventFlags) -> Bool {

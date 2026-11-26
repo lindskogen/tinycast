@@ -57,9 +57,8 @@ struct PowerModeTests {
         expect(
             PowerModeHelperMessage.plistName(forApp: "com.abueammar.tinycast")
                 == "com.abueammar.tinycast.power-mode.plist", "the plist the build script writes")
-        let request = try? JSONDecoder().decode(
-            PowerModeHelperMessage.Request.self,
-            from: JSONEncoder().encode(PowerModeHelperMessage.Request(mode: .low)))
-        expect(request?.mode == .low, "a request round-trips")
+        expect(
+            PowerModeHelperMessage.modeKey != PowerModeHelperMessage.succeededKey,
+            "request and reply keys stay apart")
     }
 }

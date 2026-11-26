@@ -26,7 +26,7 @@ description = "Check macOS and Xcode, install the tools, add the upstream remote
 run = """
 set -euo pipefail
 major="$(sw_vers -productVersion | cut -d. -f1)"
-if [ "$major" -lt 26 ]; then echo "✗ Tinycast needs macOS 26 or later (this is $(sw_vers -productVersion))." >&2; exit 1; fi
+if [ "$major" -lt 15 ]; then echo "✗ Tinycast needs macOS 15 or later (this is $(sw_vers -productVersion))." >&2; exit 1; fi
 echo "✓ macOS $(sw_vers -productVersion)"
 if ! xcodebuild -version >/dev/null 2>&1; then
   if [ -d /Applications/Xcode.app ]; then

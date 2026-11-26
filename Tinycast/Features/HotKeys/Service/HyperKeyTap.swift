@@ -29,9 +29,11 @@ final class HyperKeyTap {
     private var hidConnect: io_connect_t = IO_OBJECT_NULL
 
     // Isolated so teardown can release the main-actor IOKit connection.
-    isolated deinit {
-        tearDown()
-        if hidConnect != IO_OBJECT_NULL { IOServiceClose(hidConnect) }
+    deinit {
+        MainActor.assumeIsolated {
+            tearDown()
+            if hidConnect != IO_OBJECT_NULL { IOServiceClose(hidConnect) }
+        }
     }
 
     var isEnabled: Bool? { session?.isEnabled }

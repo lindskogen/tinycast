@@ -26,8 +26,10 @@ final class ClipboardManager {
     }
 
     // Isolated so teardown can touch the main-actor timer; the poll block is already weak.
-    isolated deinit {
-        timer?.invalidate()
+    deinit {
+        MainActor.assumeIsolated {
+            timer?.invalidate()
+        }
     }
 
     func start() {

@@ -385,7 +385,7 @@ struct RootPaletteView: View {
                 .background(isCollapsed ? .clear : Theme.Colors.panelScrim)
                 // Square, as rounded glass feathers its edge; the clip alone cuts a crisp corner.
                 .background {
-                    Color.clear.glassEffect(isCollapsed ? .identity : .regular, in: Rectangle())
+                    Color.clear.glassSurface(isCollapsed ? .identity : .regular, in: Rectangle())
                 }
                 .overlay {
                     Theme.Colors.dialogDimming

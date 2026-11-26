@@ -27,9 +27,11 @@ final class HIDEventSystem {
     }
 
     // Isolated so teardown can unschedule the main-queue delivery it registered.
-    isolated deinit {
-        guard isWatchingConnections else { return }
-        functions.unscheduleFromDispatchQueue(opaque(client), opaque(DispatchQueue.main))
+    deinit {
+        MainActor.assumeIsolated {
+            guard isWatchingConnections else { return }
+            functions.unscheduleFromDispatchQueue(opaque(client), opaque(DispatchQueue.main))
+        }
     }
 
     var keyboards: [Keyboard] {

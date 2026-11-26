@@ -19,11 +19,13 @@ final class SettingsFileMonitor {
         self.fileURL = fileURL
     }
 
-    isolated deinit {
-        settleTask?.cancel()
-        retryTask?.cancel()
-        folderSource?.cancel()
-        fileSource?.cancel()
+    deinit {
+        MainActor.assumeIsolated {
+            settleTask?.cancel()
+            retryTask?.cancel()
+            folderSource?.cancel()
+            fileSource?.cancel()
+        }
     }
 
     func start() {

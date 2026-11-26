@@ -58,8 +58,9 @@ final class PowerModeHelperClient {
             return false
         }
         defer { session.cancel(reason: "Done") }
-        let reply: PowerModeHelperMessage.Reply? = try? session.sendSync(
-            PowerModeHelperMessage.Request(mode: mode))
-        return reply?.succeeded ?? false
+        var request = XPCDictionary()
+        request[PowerModeHelperMessage.modeKey] = mode.rawValue
+        let reply = try? session.sendSync(message: request)
+        return reply?[PowerModeHelperMessage.succeededKey, as: Bool.self] ?? false
     }
 }

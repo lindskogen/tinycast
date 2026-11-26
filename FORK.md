@@ -68,6 +68,14 @@ that was never pushed says so rather than guessing. Check for Updates runs the s
 - **No support asks.** The About card, the menu-bar and palette items, the launcher command and the
   monthly reminder are gone — the checkout behind them is upstream's. The code stays, unwired, so
   upstream syncs merge cleanly.
+- **Runs on macOS 15 (Sequoia).** The deployment target is 15.0; building still needs Xcode 26.
+  Liquid Glass goes through `glassSurface(_:in:)` and `GlassSurfaceGroup`, which draw a material
+  on Sequoia, and `GlassEffectView` falls back to `NSVisualEffectView`. `isolated deinit` needs
+  the macOS 26 runtime, so each `deinit` runs `MainActor.assumeIsolated` instead: these objects
+  are released on the main thread, and one released elsewhere traps. The root power-mode helper
+  listens through `xpc_connection` with a peer code-signing requirement, as Sequoia's `XPCListener`
+  cannot require one, so it and its client speak a plain XPC dictionary. Upstream code merged later
+  will reach for macOS 26 APIs again; the build lists every one that needs an `#available` check.
 - **No AI.** See [AI is left out](#ai-is-left-out).
 - **No iCloud Sync.** It needs a provisioning profile with the iCloud entitlement, which a
   self-signed build cannot carry. `SettingsTab.isBuilt` hides the pane and `AppSettings` reads the

@@ -29,8 +29,10 @@ final class SettingsFileRepository {
         monitor = SettingsFileMonitor(fileURL: fileURL)
     }
 
-    isolated deinit {
-        saveTask?.cancel()
+    deinit {
+        MainActor.assumeIsolated {
+            saveTask?.cancel()
+        }
     }
 
     /// Follows both sides from here on; `importing` applies the file first, else it is replaced.

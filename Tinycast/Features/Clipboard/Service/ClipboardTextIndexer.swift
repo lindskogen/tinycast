@@ -27,8 +27,10 @@ final class ClipboardTextIndexer {
         self.extract = extract
     }
 
-    isolated deinit {
-        task?.cancel()
+    deinit {
+        MainActor.assumeIsolated {
+            task?.cancel()
+        }
     }
 
     static var isSystemIdle: Bool {

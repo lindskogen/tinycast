@@ -41,8 +41,10 @@ final class AIChatWindowChrome: NSObject, WindowChrome, NSToolbarDelegate, NSSea
         actionsButton.action = #selector(showActions)
     }
 
-    isolated deinit {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    deinit {
+        MainActor.assumeIsolated {
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        }
     }
 
     // MARK: - WindowChrome
