@@ -53,6 +53,7 @@ targets:
           - Features/Clipboard/Service/ClipboardTextExtractor.swift
           - Features/Clipboard/Service/ClipboardTextHelper.swift
           - Features/PowerMode/Helper/PowerModeHelper.swift
+          - Features/Processes/Helper
           - Features/Dictation/Helper
           - Features/FileSearch/Helper
           - Resources/EmojiKeywords
@@ -95,6 +96,13 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      - target: ProcessHelper
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
       # The crawl runs out of process, so its memory is returned when the helper exits.
       - target: FileIndexHelper
         link: false
@@ -105,28 +113,32 @@ targets:
           subpath: Contents/Helpers
     # SMAppService finds a daemon's job by this plist; its label carries the bundle id per channel.
     postBuildScripts:
-      - name: Write the power-mode helper's launchd job
+      - name: Write the root helpers' launchd jobs
         basedOnDependencyAnalysis: false
         showEnvVars: false
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchDaemons/$(PRODUCT_BUNDLE_IDENTIFIER).power-mode.plist
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchDaemons/$(PRODUCT_BUNDLE_IDENTIFIER).processes.plist
         script: |
           set -euo pipefail
-          label="${PRODUCT_BUNDLE_IDENTIFIER}.power-mode"
           dir="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Library/LaunchDaemons"
           mkdir -p "$dir"
-          rm -f "$dir"/*.power-mode.plist
-          plist="$dir/$label.plist"
-          /usr/libexec/PlistBuddy -c "Add :Label string $label" \
-            -c "Add :BundleProgram string Contents/Helpers/PowerModeHelper" \
-            -c "Add :ProgramArguments array" \
-            -c "Add :ProgramArguments:0 string PowerModeHelper" \
-            -c "Add :ProgramArguments:1 string ${PRODUCT_BUNDLE_IDENTIFIER}" \
-            -c "Add :MachServices dict" \
-            -c "Add :MachServices:$label bool true" \
-            -c "Add :AssociatedBundleIdentifiers array" \
-            -c "Add :AssociatedBundleIdentifiers:0 string ${PRODUCT_BUNDLE_IDENTIFIER}" \
-            "$plist" >/dev/null
+          job() {
+            label="${PRODUCT_BUNDLE_IDENTIFIER}.$1"
+            rm -f "$dir"/*."$1".plist
+            /usr/libexec/PlistBuddy -c "Add :Label string $label" \
+              -c "Add :BundleProgram string Contents/Helpers/$2" \
+              -c "Add :ProgramArguments array" \
+              -c "Add :ProgramArguments:0 string $2" \
+              -c "Add :ProgramArguments:1 string ${PRODUCT_BUNDLE_IDENTIFIER}" \
+              -c "Add :MachServices dict" \
+              -c "Add :MachServices:$label bool true" \
+              -c "Add :AssociatedBundleIdentifiers array" \
+              -c "Add :AssociatedBundleIdentifiers:0 string ${PRODUCT_BUNDLE_IDENTIFIER}" \
+              "$dir/$label.plist" >/dev/null
+          }
+          job power-mode PowerModeHelper
+          job processes ProcessHelper
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER)"
@@ -158,6 +170,23 @@ targets:
         # Pinned for the same reason as ClipboardTextHelper's: release.yml renames every target.
         EXECUTABLE_NAME: PowerModeHelper
         PRODUCT_MODULE_NAME: PowerModeHelper
+        SKIP_INSTALL: YES
+
+  ProcessHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - Tinycast/Features/Processes/Helper/ProcessHelper.swift
+      - Tinycast/Features/Processes/Model/ListeningPort.swift
+      - Tinycast/Features/Processes/Model/ProcessHelperMessage.swift
+      - Tinycast/Features/Processes/Model/RunningProcess.swift
+      - Tinycast/Features/Processes/Service/ProcessSignalRunner.swift
+      - Tinycast/Features/Processes/Service/ProcessSweep.swift
+    settings:
+      base:
+        # Pinned for the same reason as ClipboardTextHelper's: release.yml renames every target.
+        EXECUTABLE_NAME: ProcessHelper
+        PRODUCT_MODULE_NAME: ProcessHelper
         SKIP_INSTALL: YES
 
   ClipboardTextHelper:

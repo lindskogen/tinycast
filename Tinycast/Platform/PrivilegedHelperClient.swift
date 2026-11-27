@@ -1,9 +1,9 @@
 import ServiceManagement
 import XPC
 
-/// Tinycast's side of the root helper: its registration with launchd, and one request at a time.
+/// One root launchd daemon shipped in the bundle: its registration, and one request at a time.
 @MainActor
-final class PowerModeHelperClient {
+final class PrivilegedHelperClient {
     enum Readiness {
         case ready
         /// Registered, waiting on the reader in System Settings › Login Items.
@@ -12,15 +12,18 @@ final class PowerModeHelperClient {
         case unavailable
     }
 
-    private let bundleID: String
+    private let label: String
+    private let plistName: String
 
-    init(bundleID: String = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast") {
-        self.bundleID = bundleID
+    init(label: String, plistName: String) {
+        self.label = label
+        self.plistName = plistName
     }
 
-    private var service: SMAppService {
-        .daemon(plistName: PowerModeHelperMessage.plistName(forApp: bundleID))
-    }
+    private var service: SMAppService { .daemon(plistName: plistName) }
+
+    /// Reads launchd's state without registering, so merely looking never adds a background item.
+    var isReady: Bool { service.status == .enabled }
 
     /// Registers on first use, so the one step left to the reader is the approval.
     func prepare() -> Readiness {
@@ -47,19 +50,18 @@ final class PowerModeHelperClient {
         SMAppService.openSystemSettingsLoginItems()
     }
 
-    func setBattery(_ mode: PowerMode) async -> Bool {
-        let label = PowerModeHelperMessage.label(forApp: bundleID)
-        return await Task.detached { Self.send(mode, to: label) }.value
+    /// Nil when the helper is unreachable or answers with something else.
+    func send<Request: Encodable & Sendable, Reply: Decodable & Sendable>(_ request: Request) async -> Reply? {
+        let label = label
+        return await Task.detached { Self.sendBlocking(request, to: label) }.value
     }
 
     /// Blocks its thread until the helper answers, which is why it only runs detached.
-    nonisolated private static func send(_ mode: PowerMode, to label: String) -> Bool {
-        guard let session = try? XPCSession(machService: label, options: .privileged) else {
-            return false
-        }
+    nonisolated private static func sendBlocking<Request: Encodable, Reply: Decodable>(
+        _ request: Request, to label: String
+    ) -> Reply? {
+        guard let session = try? XPCSession(machService: label, options: .privileged) else { return nil }
         defer { session.cancel(reason: "Done") }
-        let reply: PowerModeHelperMessage.Reply? = try? session.sendSync(
-            PowerModeHelperMessage.Request(mode: mode))
-        return reply?.succeeded ?? false
+        return try? session.sendSync(request)
     }
 }

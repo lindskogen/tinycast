@@ -19,7 +19,8 @@ struct ProcessTests {
         measuresCPU()
         keepsRowsInPlace()
         readsPaths()
-        readsNetstat()
+        mergesListeners()
+        guardsTheHelper()
         filters()
         followsRows()
 
@@ -83,34 +84,56 @@ struct ProcessTests {
         expect(ProcessPath.name("node") == "node", "a bare command is its own name")
     }
 
-    // Trimmed after the process column; real lines carry eight more fields.
-    static let netstatOutput = """
-        Active Internet connections (including servers)
-        Proto Recv-Q Send-Q  Local Address    Foreign Address    (state)  rxbytes txbytes rhiwat shiwat   process:pid  state
-        tcp4  0 0  192.168.1.2.64640  35.228.118.177.443  ESTABLISHED  9260 2033 131072 132352  pmd:29490  00082
-        tcp4  0 0  127.0.0.1.3000     *.*  LISTEN  0 0 131072 131072              node:5267  00100
-        tcp6  0 0  *.3000             *.*  LISTEN  0 0 131072 131072              node:5267  00100
-        tcp4  0 0  127.0.0.1.49796    *.*  LISTEN  0 0 131072 131072  Code Helper (Plu:39354  00100
-        tcp4  0 0  127.0.0.1.53       *.*  LISTEN  0 0 131072 131072     dnscryptproxy:31243  00080
-        tcp6  0 0  ::1.5000           *.*  LISTEN  0 0 131072 131072     DriverApp.Api:56332  00100
-        tcp4  0 0  127.0.0.1.5000     *.*  LISTEN  0 0 131072 131072     DriverApp.Api:56332  00100
-        tcp4  0 0  *.8000             *.*  LISTEN  0 0 131072 131072             python3:0  00100
-        garbage line
-        """
+    static func listener(_ pid: Int32, _ port: Int, _ address: String, path: String = "/usr/bin/node")
+        -> ListeningPort
+    {
+        ListeningPort(
+            identity: ProcessIdentity(pid: pid, startedAt: 1), port: port, address: address, path: path,
+            uid: 501, user: "reader")
+    }
 
-    static func readsNetstat() {
-        let ports = ListeningPort.parse(netstatOutput: netstatOutput)
-        expect(ports.map(\.port) == [53, 3000, 5000, 49796], "listeners only, sorted, IPv4 and IPv6 merged")
-        expect(ports.first { $0.port == 3000 }?.address == "*", "a wildcard socket wins the merged row")
-        expect(ports.first { $0.port == 5000 }?.address == "::1", "else the first address stays")
-        expect(ports.first { $0.port == 49796 }?.command == "Code Helper (Plu", "a name with spaces stays whole")
-        expect(ports.first { $0.port == 49796 }?.pid == 39354, "the pid follows the name's last colon")
-        expect(ports.first { $0.port == 53 }?.holder == .unknown, "the holder waits for the kernel")
-        var named = ports[0]
-        named.path = "/opt/bin/dnscryptproxy-long-name"
-        expect(named.name == "dnscryptproxy-long-name", "the executable's path outranks netstat's cut name")
-        named.holder = .reader(ProcessIdentity(pid: 31243, startedAt: 4))
-        expect(named.identity?.startedAt == 4, "only the reader's listener carries an identity to signal")
+    static func mergesListeners() {
+        let ports = ListeningPort.merged([
+            listener(5267, 3000, "127.0.0.1"), listener(5267, 3000, "*"),
+            listener(56332, 5000, "::1"), listener(56332, 5000, "127.0.0.1"),
+            listener(31243, 53, "127.0.0.1"), listener(39354, 3000, "::1")
+        ])
+        expect(ports.map(\.port) == [53, 3000, 3000, 5000], "one row per process and port, by port")
+        expect(ports.map(\.pid) == [31243, 5267, 39354, 56332], "a shared port orders by pid")
+        expect(ports[1].address == "*", "a wildcard socket wins the merged row")
+        expect(ports[3].address == "::1", "else the first address stays")
+        let named = listener(1, 8080, "*", path: "/Applications/Claude.app/Contents/MacOS/Claude Helper")
+        expect(named.name == "Claude Helper", "the executable names the row")
+        expect(named.bundlePath == "/Applications/Claude.app", "and its app lends the icon")
+    }
+
+    static func guardsTheHelper() {
+        let listeners = [listener(1, 8021, "127.0.0.1"), listener(443, 443, "*")]
+        let held = ProcessIdentity(pid: 443, startedAt: 1)
+        expect(ProcessHelperMessage.maySignal(held, listeners: listeners), "a live listener may be quit")
+        expect(
+            !ProcessHelperMessage.maySignal(ProcessIdentity(pid: 443, startedAt: 2), listeners: listeners),
+            "a reused pid may not")
+        expect(
+            !ProcessHelperMessage.maySignal(ProcessIdentity(pid: 700, startedAt: 1), listeners: listeners),
+            "nor a process holding no port")
+        expect(
+            !ProcessHelperMessage.maySignal(ProcessIdentity(pid: 1, startedAt: 1), listeners: listeners),
+            "nor launchd, even while it listens")
+        expect(
+            ProcessHelperMessage.label(forApp: "com.abueammar.tinycast.dev") == "com.abueammar.tinycast.dev.processes",
+            "every channel has its own job")
+        expect(
+            ProcessHelperMessage.plistName(forApp: "com.abueammar.tinycast")
+                == "com.abueammar.tinycast.processes.plist", "the plist the build script writes")
+        let request = ProcessHelperMessage.Request.signal(held, force: true)
+        let decoded = try? JSONDecoder().decode(
+            ProcessHelperMessage.Request.self, from: JSONEncoder().encode(request))
+        guard case .signal(let target, let force)? = decoded else {
+            expect(false, "a signal request survives the wire")
+            return
+        }
+        expect(target == held && force, "a signal request survives the wire")
     }
 
     static func filters() {
@@ -128,11 +151,10 @@ struct ProcessTests {
                 identity: ProcessIdentity(pid: 900, startedAt: 1), path: "/usr/bin/python3", cpu: 1,
                 memoryBytes: 1)
         ]
-        let ports = ListeningPort.parse(
-            netstatOutput: """
-                tcp4 0 0 127.0.0.1.3000 *.* LISTEN 0 0 1 1 claude:5267 00100
-                tcp4 0 0 *.8000 *.* LISTEN 0 0 1 1 python3:900 00100
-                """)
+        let ports = [
+            listener(5267, 3000, "127.0.0.1", path: "/opt/claude/claude"),
+            listener(900, 8000, "*", path: "/usr/bin/python3")
+        ]
         let byPID = ProcessQuery.portsByProcess(ports)
         func pids(_ query: String) -> [Int32] {
             ProcessQuery.filter(processes, ports: byPID, query: query).map(\.pid)
