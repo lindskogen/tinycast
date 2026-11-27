@@ -58,7 +58,8 @@ that was never pushed says so rather than guessing. Check for Updates runs the s
   Automatic and Low Power. See [timers](docs/features/timers.md),
   [caffeinate](docs/features/caffeinate.md) and [power mode](docs/features/power-mode.md).
 - **Color Picker, Kill Process, Listening Ports and Confetti.** The system eyedropper with a
-  history, the reader's processes and listening ports to quit, and Raycast's confetti. See
+  history, the reader's processes and every listening port to quit (other accounts' through a root
+  helper), and Raycast's confetti. See
   [color picker](docs/features/color-picker.md), [processes](docs/features/processes.md) and
   [confetti](docs/features/confetti.md).
 - **Uptime.** How long the Mac has been up and when it booted, in a pill. See

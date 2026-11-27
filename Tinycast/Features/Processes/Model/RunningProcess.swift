@@ -1,7 +1,7 @@
 import Foundation
 
 /// A pid and when it started: a pid is reused once its process exits, the pair never is.
-struct ProcessIdentity: Hashable, Sendable {
+struct ProcessIdentity: Hashable, Codable, Sendable {
     let pid: Int32
     /// Microseconds since 1970, as the kernel records the process's start.
     let startedAt: UInt64

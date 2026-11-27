@@ -6,7 +6,12 @@ final class PowerModeCoordinator {
     private let paletteCoordinator: PaletteCoordinator
     /// The pill and the approval dialog, so both stay owned by `AppCore`.
     private unowned let core: AppCore
-    private let helper = PowerModeHelperClient()
+    private let helper: PrivilegedHelperClient = {
+        let app = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast"
+        return PrivilegedHelperClient(
+            label: PowerModeHelperMessage.label(forApp: app),
+            plistName: PowerModeHelperMessage.plistName(forApp: app))
+    }()
     private var isSwitching = false
 
     init(paletteCoordinator: PaletteCoordinator, core: AppCore) {
@@ -33,7 +38,9 @@ final class PowerModeCoordinator {
     private func set(_ target: PowerMode) async {
         switch helper.prepare() {
         case .ready:
-            report(await helper.setBattery(target) ? .changed : .failed, target)
+            let reply: PowerModeHelperMessage.Reply? = await helper.send(
+                PowerModeHelperMessage.Request(mode: target))
+            report(reply?.succeeded == true ? .changed : .failed, target)
         case .needsApproval:
             await askForApproval()
         case .unavailable:

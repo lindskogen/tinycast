@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Listening Ports: every TCP port on the Mac and who holds it; only the reader's own can be quit.
+/// Listening Ports: TCP ports and who holds them; every account's once the root helper is allowed.
 struct PortsScreen: PaletteScreen {
     struct Row: Identifiable {
         let port: ListeningPort
@@ -24,54 +24,43 @@ struct PortsScreen: PaletteScreen {
         return rows.indices.contains(selection) ? rows[selection].port : nil
     }
 
-    func isPrimaryActionEnabled(at selection: Int) -> Bool {
-        port(at: selection)?.identity != nil
-    }
-
     func actions(at selection: Int) -> PopoverMenuContent? {
         guard let port = port(at: selection) else { return nil }
-        var items: [PopoverMenuItem] = []
-        if let identity = port.identity {
-            items += [
-                PopoverMenuItem(title: "Quit Process", systemImage: "xmark.circle", shortcut: "↵") {
-                    coordinator.quit(identity, name: port.name, force: false)
-                },
-                PopoverMenuItem(
-                    title: "Force Quit Process", systemImage: "xmark.octagon", shortcut: "⌘↵",
-                    isDestructive: true
-                ) { coordinator.quit(identity, name: port.name, force: true) }
-            ]
-        }
-        items += [
+        var items = [
+            PopoverMenuItem(title: "Quit Process", systemImage: "xmark.circle", shortcut: "↵") {
+                quit(port, force: false)
+            },
             PopoverMenuItem(
-                title: "Open in Browser", systemImage: "globe", startsSection: !items.isEmpty
+                title: "Force Quit Process", systemImage: "xmark.octagon", shortcut: "⌘↵",
+                isDestructive: true
+            ) { quit(port, force: true) },
+            PopoverMenuItem(
+                title: "Open in Browser", systemImage: "globe", startsSection: true
             ) { coordinator.openInBrowser(port) },
             PopoverMenuItem(title: "Copy Port", systemImage: "doc.on.doc") {
                 coordinator.copy(String(port.port))
             },
             PopoverMenuItem(title: "Copy PID", systemImage: "doc.on.doc") {
                 coordinator.copy(String(port.pid))
-            }
-        ]
-        if let path = port.path {
-            items.append(
-                PopoverMenuItem(title: "Show in Finder", systemImage: "folder") {
-                    coordinator.showInFinder(path: port.bundlePath ?? path)
-                })
-        }
-        items.append(
+            },
+            PopoverMenuItem(title: "Show in Finder", systemImage: "folder") {
+                coordinator.showInFinder(path: port.bundlePath ?? port.path)
+            },
             PopoverMenuItem(
                 title: "Reload", systemImage: "arrow.clockwise", startsSection: true, shortcut: "⌘R"
-            ) { coordinator.reload() })
+            ) { coordinator.reload() }
+        ]
+        if !session.readsEveryAccount {
+            items.append(
+                PopoverMenuItem(title: "Show Every Account's Ports", systemImage: "person.2") {
+                    coordinator.showEveryAccount()
+                })
+        }
         return PopoverMenuContent(header: ":\(port.port) – \(port.name)", items: items)
     }
 
     private func quit(_ port: ListeningPort, force: Bool) {
-        guard let identity = port.identity else {
-            coordinator.explainUnreachable(port)
-            return
-        }
-        coordinator.quit(identity, name: port.name, force: force)
+        coordinator.quit(port, force: force)
     }
 
     func activate(at selection: Int) {
@@ -122,10 +111,6 @@ struct PortsScreen: PaletteScreen {
 
     private static func subtitle(_ port: ListeningPort) -> String {
         let holder = "\(port.name) – PID \(port.pid)"
-        switch port.holder {
-        case .reader: return holder
-        case .otherUser(let owner): return "\(holder) – \(owner)"
-        case .unknown: return "\(holder) – exited"
-        }
+        return port.uid == getuid() ? holder : "\(holder) – \(port.user)"
     }
 }
