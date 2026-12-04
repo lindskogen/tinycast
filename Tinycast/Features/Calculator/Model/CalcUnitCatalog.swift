@@ -219,7 +219,7 @@ enum CalcUnitCatalog {
         km/h|Kilometers per Hour|0.2777777777777778|kmh,kph,km/h,km/hr,kmph
         mph|Miles per Hour|0.44704|mph,mi/h,mi/hr
         ft/s|Feet per Second|0.3048|fps,ft/s,ft/sec
-        kn|Knots|0.5144444444444445|kn,knot,knots
+        kn|Knots|0.5144444444444445|kn,kt,kts,knot,knots
         km/s|Kilometers per Second|1000.0|km/s,km/sec
         mach|Mach|340.29|mach
         in/s|Inches per Second|0.0254|ips,in/s
